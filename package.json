@@ -5,7 +5,8 @@
   "private": true,
   "scripts": {
     "test": "playwright test",
-    "lint": "node --check scripts/background.js && node --check scripts/content.js && node --check scripts/adapters.js && node --check popup/popup.js && echo LINT OK"
+    "lint": "node --check scripts/background.js && node --check scripts/content.js && node --check scripts/adapters.js && node --check popup/popup.js && echo LINT OK",
+    "build:zip": "powershell -ExecutionPolicy Bypass -Command \"if (-not (Test-Path 'dist')) { New-Item -ItemType Directory -Path 'dist' | Out-Null }; if (Test-Path 'dist/LTenOd-WebStore.zip') { Remove-Item 'dist/LTenOd-WebStore.zip' -Force }; $s = 'dist/staging'; if (Test-Path $s) { Remove-Item $s -Recurse -Force }; New-Item -ItemType Directory -Path '$s/assets/icons', '$s/popup', '$s/scripts', '$s/styles' -Force | Out-Null; Copy-Item 'manifest.json' '$s/'; Copy-Item 'assets/icons/icon.png' '$s/assets/icons/'; Copy-Item 'popup/*' '$s/popup/'; Copy-Item 'scripts/*' '$s/scripts/'; Copy-Item 'styles/*' '$s/styles/'; Compress-Archive -Path '$s/*' -DestinationPath 'dist/LTenOd-WebStore.zip' -Force; Remove-Item $s -Recurse -Force; Write-Host 'Build Zip Selesai: dist/LTenOd-WebStore.zip'\""
   },
   "devDependencies": {
     "@playwright/test": "^1.49.0"

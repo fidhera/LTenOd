@@ -116,7 +116,8 @@ tr.ltensolver-highlighted-choice select {
 }
 
 .ltensolver-status-dot.active {
-  background-color: #e50914 !important;
+  background-color: #3b82f6 !important;
+  box-shadow: 0 0 8px rgba(59, 130, 246, 0.6) !important;
 }
 
 .ltensolver-title {
@@ -137,9 +138,9 @@ tr.ltensolver-highlighted-choice select {
 }
 
 .ltensolver-mode-pill.auto {
-  background: rgba(229, 9, 20, 0.18) !important;
-  color: #ff8a91 !important;
-  border-color: rgba(229, 9, 20, 0.45) !important;
+  background: rgba(59, 130, 246, 0.18) !important;
+  color: #93c5fd !important;
+  border-color: rgba(59, 130, 246, 0.45) !important;
 }
 
 .ltensolver-mode-pill.highlight {
@@ -172,7 +173,7 @@ tr.ltensolver-highlighted-choice select {
 }
 
 .ltensolver-win-btn:focus-visible {
-  outline: 2px solid #e50914 !important;
+  outline: 2px solid #3b82f6 !important;
   outline-offset: 1px !important;
 }
 
@@ -237,11 +238,13 @@ tr.ltensolver-highlighted-choice select {
 }
 
 .ltensolver-btn-primary {
-  background: #e50914 !important;
+  background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%) !important;
+  box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3) !important;
 }
 
 .ltensolver-btn-primary:hover {
-  background: #ff1a25 !important;
+  background: linear-gradient(135deg, #1d4ed8 0%, #4338ca 100%) !important;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.45) !important;
 }
 
 .ltensolver-btn-primary.loading {
@@ -262,7 +265,7 @@ tr.ltensolver-highlighted-choice select {
 
 .ltensolver-btn-primary:focus-visible,
 .ltensolver-btn-stop:focus-visible {
-  outline: 2px solid #e50914 !important;
+  outline: 2px solid #3b82f6 !important;
   outline-offset: 1px !important;
 }
 

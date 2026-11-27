@@ -29,7 +29,8 @@
     "https://openrouter.ai/*",
     "https://api.deepseek.com/*",
     "https://api.groq.com/*",
-    "https://api.openai.com/*"
+    "https://api.openai.com/*",
+    "https://raw.githubusercontent.com/*"
   ],
   "background": {
     "service_worker": "scripts/background.js"

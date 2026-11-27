@@ -44,6 +44,8 @@ document.addEventListener('DOMContentLoaded', () => {
   const modelSelect = document.getElementById('modelSelect');
   const latencyDisplay = document.getElementById('latencyDisplay');
   const headerConnection = document.getElementById('headerConnection');
+  const headerUpdateBadge = document.getElementById('headerUpdateBadge');
+  const headerVersionText = document.getElementById('headerVersionText');
   const minDelayInput = document.getElementById('minDelay');
   const maxDelayInput = document.getElementById('maxDelay');
   const audioAlertCheckbox = document.getElementById('audioAlert');
@@ -500,4 +502,57 @@ document.addEventListener('DOMContentLoaded', () => {
     if (ms < 900) return 'Normal';
     return 'Lambat';
   }
+
+  /* -------------------- Pemeriksaan Versi & Update Real-time -------------------- */
+  function checkForUpdates() {
+    let localVer = '1.4.0';
+    try {
+      localVer = chrome.runtime.getManifest().version;
+      if (headerVersionText) headerVersionText.textContent = `v${localVer}`;
+    } catch {}
+
+    const GITHUB_RAW_MANIFEST = 'https://raw.githubusercontent.com/fidhera/LTenOd/main/manifest.json';
+
+    fetch(`${GITHUB_RAW_MANIFEST}?_t=${Date.now()}`, { cache: 'no-store' })
+      .then((res) => {
+        if (!res.ok) throw new Error('Gagal fetch manifest');
+        return res.json();
+      })
+      .then((remoteManifest) => {
+        const remoteVer = remoteManifest?.version;
+        if (remoteVer && isNewerVersion(remoteVer, localVer)) {
+          headerUpdateBadge.style.display = 'inline-flex';
+          headerUpdateBadge.className = 'update-badge available';
+          headerUpdateBadge.textContent = `⚡ Update v${remoteVer}`;
+          headerUpdateBadge.title = `Pembaruan v${remoteVer} tersedia di GitHub. Klik untuk membuka rilis.`;
+          headerUpdateBadge.href = 'https://github.com/fidhera/LTenOd';
+        } else {
+          headerUpdateBadge.style.display = 'inline-flex';
+          headerUpdateBadge.className = 'update-badge up-to-date';
+          headerUpdateBadge.textContent = `✓ Terbaru`;
+          headerUpdateBadge.title = `Versi ekstensi Anda (v${localVer}) sudah yang terbaru.`;
+          headerUpdateBadge.href = 'https://github.com/fidhera/LTenOd';
+        }
+      })
+      .catch(() => {
+        headerUpdateBadge.style.display = 'inline-flex';
+        headerUpdateBadge.className = 'update-badge up-to-date';
+        headerUpdateBadge.textContent = `✓ v${localVer}`;
+        headerUpdateBadge.title = `Versi terpasang: v${localVer}`;
+      });
+  }
+
+  function isNewerVersion(remoteVer, localVer) {
+    const r = String(remoteVer).split('.').map((n) => parseInt(n, 10) || 0);
+    const l = String(localVer).split('.').map((n) => parseInt(n, 10) || 0);
+    for (let i = 0; i < Math.max(r.length, l.length); i++) {
+      const numR = r[i] || 0;
+      const numL = l[i] || 0;
+      if (numR > numL) return true;
+      if (numR < numL) return false;
+    }
+    return false;
+  }
+
+  checkForUpdates();
 });
