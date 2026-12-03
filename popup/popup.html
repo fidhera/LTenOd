@@ -30,16 +30,6 @@
     </button>
     <div id="startStatus" class="start-status" role="status"></div>
 
-    <!-- Platform Target -->
-    <section class="card">
-      <div class="card-label">Platform Terintegrasi</div>
-      <div class="chips">
-        <span class="chip">praktikum.gunadarma.ac.id</span>
-        <span class="chip">v-class.gunadarma.ac.id</span>
-        <span class="chip">praktikum-iflab</span>
-      </div>
-    </section>
-
     <!-- Provider Selection -->
     <section class="card">
       <label for="providerSelect" class="card-label">Penyedia AI / Gateway</label>
@@ -76,10 +66,10 @@
     <!-- Model Detection Result -->
     <section class="card">
       <div class="card-header-flex">
-        <span class="card-label">Model yang Tersedia</span>
+        <span class="card-label">Model Utama</span>
         <span class="count-badge" id="modelCountBadge">1 model</span>
       </div>
-      <input type="text" id="modelSearchInput" placeholder="Cari model (misal: r1, claude, gpt-4o)..." spellcheck="false" class="search-input">
+      <input type="text" id="modelSearchInput" placeholder="Cari model utama (misal: fast, flash, r1)..." spellcheck="false" class="search-input">
       <select id="modelSelect">
         <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
       </select>
@@ -95,9 +85,11 @@
         <span class="card-label">Model Cadangan (Fallback)</span>
         <span class="count-badge" id="fallbackCountBadge">0 cadangan</span>
       </div>
-      <p class="card-note">Jika model utama gagal (limit/timeout), ekstensi otomatis mencoba model cadangan secara berurutan.</p>
+      <input type="text" id="fallbackModelInput" placeholder="Cari model cadangan atau ketik provider|model..." spellcheck="false" class="search-input">
       <div class="input-row">
-        <input type="text" id="fallbackModelInput" placeholder="misal: gemini-2.5-flash atau deepseek-chat" spellcheck="false">
+        <select id="fallbackModelSelect">
+          <option value="">-- Pilih dari model tersedia --</option>
+        </select>
         <button type="button" id="btnAddFallback" class="btn-subtle">Tambah</button>
       </div>
       <ul id="fallbackList" class="fallback-list" aria-live="polite"></ul>
@@ -106,80 +98,86 @@
     <!-- Execution Mode -->
     <section class="card">
       <div class="card-label">Mode Pengerjaan</div>
-      <div class="mode-selection">
+      <div class="mode-selection mode-compact">
         <label class="mode-item">
           <input type="radio" name="solveMode" value="auto" checked>
           <div class="mode-text">
             <strong>Otomatis Penuh</strong>
-            <span>Menjawab dan lanjut ke soal berikutnya secara kontinu.</span>
+            <span>Jawab &amp; lanjut otomatis</span>
           </div>
         </label>
         <label class="mode-item">
           <input type="radio" name="solveMode" value="highlight">
           <div class="mode-text">
             <strong>Highlight Saja</strong>
-            <span>Menandai opsi benar. Klik dikerjakan manual oleh Anda.</span>
+            <span>Tandai, klik manual</span>
           </div>
         </label>
       </div>
     </section>
 
-    <!-- Delay Navigation -->
-    <section class="card">
-      <div class="card-label">Jeda Auto-Next (Detik)</div>
-      <div class="delay-row">
-        <label class="delay-field">
-          <span>Minimum</span>
-          <input type="number" id="minDelay" min="1" max="15" value="1">
-        </label>
-        <label class="delay-field">
-          <span>Maksimum</span>
-          <input type="number" id="maxDelay" min="1" max="30" value="3">
-        </label>
-      </div>
-      <p class="card-note">Jeda di atas adalah waktu tunggu sebelum klik Next. Waktu total pengerjaan dipengaruhi latensi internet dan server provider.</p>
-    </section>
-
-    <!-- Audio Alert -->
-    <section class="card">
-      <label class="checkbox-row">
-        <input type="checkbox" id="audioAlert" checked>
-        <span>Bunyikan nada halus saat kuis selesai</span>
-      </label>
-    </section>
-
-    <!-- Statistik & Riwayat -->
-    <section class="card">
-      <div class="card-header-flex">
-        <span class="card-label">Statistik Pengerjaan</span>
-        <button type="button" id="btnClearHistory" class="btn-subtle btn-danger-subtle">Bersihkan</button>
-      </div>
-      <div class="stats-grid">
-        <div class="stat-tile">
-          <span class="stat-value" id="statTotal">0</span>
-          <span class="stat-label">Total</span>
-        </div>
-        <div class="stat-tile">
-          <span class="stat-value ok" id="statCorrect">0</span>
-          <span class="stat-label">Benar</span>
-        </div>
-        <div class="stat-tile">
-          <span class="stat-value err" id="statWrong">0</span>
-          <span class="stat-label">Salah</span>
-        </div>
-        <div class="stat-tile">
-          <span class="stat-value" id="statAccuracy">0%</span>
-          <span class="stat-label">Akurasi</span>
-        </div>
-      </div>
-      <ul id="statList" class="history-list"></ul>
-    </section>
-
-    <!-- Save Button -->
+    <!-- Save Button (langsung terlihat tanpa scroll panjang) -->
     <footer class="footer-actions">
       <button type="button" id="btnSave" class="btn-primary">Simpan Konfigurasi</button>
       <div id="saveToast" class="save-toast" role="status" aria-live="polite">Konfigurasi berhasil disimpan</div>
     </footer>
+
+    <!-- Pengaturan Lanjutan (Ringkas / Collapsible) -->
+    <details class="card collapsible-card">
+      <summary class="card-summary">Pengaturan Lanjutan (Jeda &amp; Audio)</summary>
+      <div class="collapsible-body">
+        <div class="delay-row">
+          <label class="delay-field">
+            <span>Jeda Min (detik)</span>
+            <input type="number" id="minDelay" min="1" max="15" value="1">
+          </label>
+          <label class="delay-field">
+            <span>Jeda Maks (detik)</span>
+            <input type="number" id="maxDelay" min="1" max="30" value="3">
+          </label>
+        </div>
+        <label class="checkbox-row">
+          <input type="checkbox" id="audioAlert" checked>
+          <span>Bunyikan nada halus saat kuis selesai</span>
+        </label>
+      </div>
+    </details>
+
+    <!-- Statistik & Platform (Collapsible) -->
+    <details class="card collapsible-card">
+      <summary class="card-summary">Statistik &amp; Platform Terintegrasi</summary>
+      <div class="collapsible-body">
+        <div class="chips">
+          <span class="chip">praktikum.gunadarma.ac.id</span>
+          <span class="chip">v-class.gunadarma.ac.id</span>
+          <span class="chip">ujian.gunadarma.ac.id</span>
+          <span class="chip">praktikum-iflab</span>
+        </div>
+        <div class="card-header-flex">
+          <span class="sub-label">Riwayat Sesi</span>
+          <button type="button" id="btnClearHistory" class="btn-subtle btn-danger-subtle">Bersihkan</button>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-tile">
+            <span class="stat-value" id="statTotal">0</span>
+            <span class="stat-label">Total</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-value ok" id="statCorrect">0</span>
+            <span class="stat-label">Benar</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-value err" id="statWrong">0</span>
+            <span class="stat-label">Salah</span>
+          </div>
+          <div class="stat-tile">
+            <span class="stat-value" id="statAccuracy">0%</span>
+            <span class="stat-label">Akurasi</span>
+          </div>
+        </div>
+        <ul id="statList" class="history-list"></ul>
+      </div>
+    </details>
   </div>
 
   <script src="popup.js"></script>

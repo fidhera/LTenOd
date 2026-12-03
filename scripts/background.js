@@ -44,7 +44,12 @@ class LTenOdError extends Error {
 function mapHttpError(status, bodyText) {
   let apiMsg = '';
   if (bodyText) {
-    try { apiMsg = JSON.parse(bodyText).error?.message || ''; } catch { /* abaikan */ }
+    try {
+      const parsed = JSON.parse(bodyText);
+      apiMsg = parsed.error?.message || (typeof parsed.error === 'string' ? parsed.error : '') || parsed.message || '';
+    } catch {
+      apiMsg = bodyText.trim().slice(0, 140);
+    }
   }
   const s = `${status}${apiMsg}`.toLowerCase();
   if (status === 429 || s.includes('rate limit') || s.includes('quota')) {
@@ -481,6 +486,45 @@ function parseMatchingResponse(rawText, modelUsed) {
   return { type: 'matching', matches, confidence: 'Tinggi' };
 }
 
+function sanitizeHumanEssayText(raw) {
+  let text = String(raw || '').trim();
+  // Hapus emoji dan simbol dekoratif
+  text = text.replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '');
+  // Ganti em-dash, en-dash, dan double-dash dengan koma biasa
+  text = text.replace(/\s*[—–]\s*/g, ', ').replace(/\s+--\s+/g, ', ');
+  // Bersihkan format markdown (**tebal**, *miring*, `kode`, heading #)
+  text = text.replace(/^#{1,6}\s+/gm, '');
+  text = text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1');
+  text = text.replace(/`([^`]+)`/g, '$1');
+  // Ubah bullet markdown (- atau *) di awal baris menjadi kalimat paragraf biasa
+  text = text.replace(/^\s*[-*•]\s+/gm, '');
+  // Rapikan spasi dan baris kosong berlebih
+  text = text.replace(/[ \t]{2,}/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+  return text;
+}
+
+function parseEssayResponse(rawText) {
+  let cleaned = String(rawText || '').trim();
+  cleaned = cleaned.replace(/^```json/im, '').replace(/^```/im, '').replace(/```$/im, '').trim();
+  let answerText = '';
+
+  const match = cleaned.match(/\{[\s\S]*\}/);
+  if (match) {
+    try {
+      const parsed = JSON.parse(match[0]);
+      answerText = parsed.answer || parsed.jawaban || parsed.text || '';
+    } catch { /* fallback ke teks mentah */ }
+  }
+
+  if (!answerText) answerText = cleaned;
+  answerText = sanitizeHumanEssayText(answerText);
+
+  if (!answerText) {
+    throw new LTenOdError('BAD_RESPONSE', 'AI tidak menghasilkan teks jawaban esai.', 'Coba ulangi atau ganti model.');
+  }
+  return { type: 'essay', answerText, confidence: 'Tinggi' };
+}
+
 /* ------------------------------------------------------------------------- */
 /*  Solver: builder prompt per tipe soal                                      */
 /* ------------------------------------------------------------------------- */
@@ -643,6 +687,36 @@ Kembalikan HANYA format JSON valid tanpa teks atau markdown pembungkus:
         parse: parseMatchingResponse
       };
     }
+  },
+
+  essay: {
+    build(data) {
+      const userText = `Jawablah pertanyaan esai kuliah berikut seperti mahasiswa manusia yang paham materi, dengan bahasa yang mengalir alami dan langsung ke inti jawaban.
+
+PERTANYAAN:
+${data.questionText}
+
+ATURAN PENULISAN (WAJIB DIPATUHI):
+1. Tulis dalam 2 sampai 4 paragraf yang rapi, jelas, dan mudah dibaca (ikuti bahasa pertanyaan; jika Indonesia gunakan bahasa Indonesia akademik yang natural).
+2. Lakukan parafrase alami dengan gaya penjelasan manusia: jelaskan konsep, perbedaannya, dan contoh singkat yang relevan secara lugas.
+3. DILARANG KERAS memakai emoji, tanda hubung panjang (em-dash / en-dash / --), heading #, format tebal/miring (**tebal**, *miring*), atau daftar poin bullet (- / *).
+4. DILARANG memakai frasa klise AI seperti "Pertanyaan yang sangat menarik", "Dalam era digital saat ini", "Penting untuk dicatat bahwa", "Secara keseluruhan", atau "Kesimpulannya,".
+5. Kembalikan HANYA JSON valid:
+{
+  "answer": "isi jawaban esai lengkap dalam paragraf biasa dipisahkan dengan \\n\\n"
+}`;
+      return {
+        systemPrompt: 'Anda adalah mahasiswa yang menjawab soal esai ujian dengan tulisan tangan sendiri yang natural, jelas, dan bebas gaya bahasa AI atau markdown. Output HARUS berupa JSON valid.',
+        userText,
+        images: data.images || [],
+        temperature: 0.45,
+        maxTokens: 1600,
+        timeoutMs: 30000,
+        hardTimeoutMs: 75000,
+        idleTimeoutMs: 25000,
+        parse: parseEssayResponse
+      };
+    }
   }
 };
 
@@ -653,6 +727,7 @@ Kembalikan HANYA format JSON valid tanpa teks atau markdown pembungkus:
 function answerLabel(result) {
   if (result.type === 'coderunner') return '(kode)';
   if (result.type === 'matching') return `${(result.matches || []).length} pasangan`;
+  if (result.type === 'essay') return '(esai)';
   return `${result.huruf_jawaban || '?'} ${String(result.teks_jawaban || '').slice(0, 40)}`.trim();
 }
 
@@ -727,7 +802,7 @@ async function handleDetectModels({ provider, apiKey, baseUrl }) {
       'HTTP-Referer': 'https://github.com/fidhera/LTenOd',
       'X-Title': 'LTenOd'
     }
-  }, 10000);
+  }, 15000);
   if (!response.ok) throw mapHttpError(response.status, text);
 
   let data;
@@ -804,10 +879,75 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 
+  if (request.action === 'openSettingsPopup') {
+    (async () => {
+      try {
+        if (chrome.action && typeof chrome.action.openPopup === 'function') {
+          const opts = sender?.tab?.windowId ? { windowId: sender.tab.windowId } : undefined;
+          await chrome.action.openPopup(opts);
+          sendResponse({ success: true });
+          return;
+        }
+      } catch { /* fallback ke popup window */ }
+      try {
+        await chrome.windows.create({
+          url: chrome.runtime.getURL('popup/popup.html'),
+          type: 'popup',
+          width: 410,
+          height: 630
+        });
+        sendResponse({ success: true });
+      } catch {
+        sendResponse({ success: false });
+      }
+    })();
+    return true;
+  }
+
   return false;
 });
 
+async function ensureLocalhostHeaderRule() {
+  if (!chrome.declarativeNetRequest || !chrome.declarativeNetRequest.updateDynamicRules) return;
+  try {
+    const extDomain = chrome.runtime.id;
+    const ruleBase = {
+      priority: 1,
+      action: {
+        type: 'modifyHeaders',
+        requestHeaders: [{ header: 'origin', operation: 'remove' }]
+      }
+    };
+    await chrome.declarativeNetRequest.updateDynamicRules({
+      removeRuleIds: [101, 102],
+      addRules: [
+        {
+          ...ruleBase,
+          id: 101,
+          condition: {
+            urlFilter: 'http://localhost',
+            initiatorDomains: [extDomain],
+            resourceTypes: ['xmlhttprequest', 'other']
+          }
+        },
+        {
+          ...ruleBase,
+          id: 102,
+          condition: {
+            urlFilter: 'http://127.0.0.1',
+            initiatorDomains: [extDomain],
+            resourceTypes: ['xmlhttprequest', 'other']
+          }
+        }
+      ]
+    });
+  } catch { /* abaikan jika API tidak tersedia */ }
+}
+
+ensureLocalhostHeaderRule();
+
 chrome.runtime.onInstalled.addListener(() => {
+  ensureLocalhostHeaderRule();
   chrome.storage.local.get(['provider', 'baseUrl', 'activeModel', 'solveMode', 'minDelay', 'maxDelay', 'audioAlert', 'fallbackModels'], (res) => {
     const patch = {};
     if (!res.provider) patch.provider = 'gemini';

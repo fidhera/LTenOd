@@ -88,6 +88,10 @@
       widget.classList.remove('is-popup-open');
     } else if (msg.action === 'showAndRefreshWidget') {
       widget.classList.remove('is-popup-open');
+      widget.style.left = '';
+      widget.style.top = '';
+      widget.style.right = '';
+      widget.style.bottom = '';
       hideErrorDiagnostic();
 
       if (msg.config) {
@@ -112,6 +116,22 @@
   });
 
   createFloatingWidget();
+
+  // Buka blokir seleksi teks & klik kanan khusus untuk portal ujian (seperti ujian.gunadarma.ac.id)
+  if (adapter && adapter.isAspNetExam) {
+    const forceUnlockExam = () => {
+      ['contextmenu', 'copy', 'selectstart'].forEach((ev) => {
+        window.addEventListener(ev, (e) => e.stopPropagation(), true);
+      });
+      if (!document.getElementById('ltenod-unlock-style')) {
+        const s = document.createElement('style');
+        s.id = 'ltenod-unlock-style';
+        s.textContent = '* { user-select: text !important; -webkit-user-select: text !important; }';
+        (document.head || document.documentElement).appendChild(s);
+      }
+    };
+    forceUnlockExam();
+  }
 
   // Keyboard Shortcuts
   window.addEventListener('keydown', (e) => {
@@ -220,7 +240,7 @@
       <div class="ltensolver-header" id="ltensolver-drag-handle">
         <div class="ltensolver-title-group">
           <span class="ltensolver-status-dot" id="ltensolver-dot"></span>
-          <span class="ltensolver-title">LTenOd</span>
+          <span class="ltensolver-title" id="ltensolver-open-settings" role="button" tabindex="0" title="Buka Pengaturan LTenOd">LTenOd</span>
           <span class="ltensolver-mode-pill" id="ltensolver-mode-pill">Otomatis</span>
         </div>
         <div class="ltensolver-window-actions">
@@ -258,6 +278,18 @@
 
     document.body.appendChild(widget);
 
+    chrome.storage.local.get('ltenod_widget_pos', (res) => {
+      const pos = res?.ltenod_widget_pos;
+      if (pos && typeof pos.left === 'number' && typeof pos.top === 'number') {
+        const maxLeft = Math.max(10, window.innerWidth - widget.offsetWidth - 10);
+        const maxTop = Math.max(10, window.innerHeight - widget.offsetHeight - 10);
+        widget.style.right = 'auto';
+        widget.style.bottom = 'auto';
+        widget.style.left = `${Math.max(10, Math.min(pos.left, maxLeft))}px`;
+        widget.style.top = `${Math.max(10, Math.min(pos.top, maxTop))}px`;
+      }
+    });
+
     updateWidgetState();
 
     const btnSolve = widget.querySelector('#ltensolver-btn-solve');
@@ -271,6 +303,20 @@
 
     const btnClose = widget.querySelector('#ltensolver-btn-close');
     btnClose.addEventListener('click', toggleWidgetVisibility);
+
+    const openSettingsBtn = widget.querySelector('#ltensolver-open-settings');
+    if (openSettingsBtn) {
+      const triggerOpen = () => {
+        chrome.runtime.sendMessage({ action: 'openSettingsPopup' }).catch(() => {});
+      };
+      openSettingsBtn.addEventListener('click', triggerOpen);
+      openSettingsBtn.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          triggerOpen();
+        }
+      });
+    }
 
     setupWindowDragging(widget, widget.querySelector('#ltensolver-drag-handle'));
   }
@@ -298,6 +344,8 @@
       clearInterval(activeCountdownTimer);
       activeCountdownTimer = null;
     }
+    const btnSolve = document.getElementById('ltensolver-btn-solve');
+    if (btnSolve) btnSolve.classList.remove('loading');
     updateWidgetButton(false);
     updateStatus(message, '#94a3b8');
   }
@@ -349,7 +397,7 @@
     let initialLeft = 0, initialTop = 0;
 
     handle.addEventListener('mousedown', (e) => {
-      if (e.target.closest('.ltensolver-window-actions')) return;
+      if (e.target.closest('.ltensolver-window-actions, .ltensolver-title')) return;
 
       isDragging = true;
       widget.classList.add('is-dragging');
@@ -387,6 +435,10 @@
       if (isDragging) {
         isDragging = false;
         widget.classList.remove('is-dragging');
+        const rect = widget.getBoundingClientRect();
+        chrome.storage.local.set({
+          ltenod_widget_pos: { left: Math.round(rect.left), top: Math.round(rect.top) }
+        });
       }
     });
   }
@@ -423,6 +475,12 @@
 
     if (btnSolve.classList.contains('loading')) return;
     btnSolve.classList.add('loading');
+    const loadingWatchdog = setTimeout(() => {
+      if (btnSolve.classList.contains('loading')) {
+        btnSolve.classList.remove('loading');
+        updateStatus('Permintaan terlalu lama. Silakan klik lagi atau cek model.', '#f59e0b');
+      }
+    }, 95000);
     hideErrorDiagnostic();
 
     const finishBanner = document.getElementById('ltensolver-finish-guard-banner');
@@ -553,6 +611,8 @@
         updateStatus(isFixingCode ? 'Memperbaiki kode via AI (menganalisis Expected vs Got)...' : 'Menyusun solusi koding via AI...', '#60a5fa');
       } else if (questionData.type === 'matching') {
         updateStatus(`Mencocokkan ${questionData.items.length} pasangan jawaban via AI...`, '#60a5fa');
+      } else if (questionData.type === 'essay') {
+        updateStatus('Menyusun jawaban esai alami via AI...', '#60a5fa');
       } else {
         updateStatus('Menganalisis jawaban via AI...', '#60a5fa');
       }
@@ -563,10 +623,13 @@
       chrome.runtime.sendMessage(
         { action: 'solveQuestion', data: payload },
         (response) => {
+          clearTimeout(loadingWatchdog);
           btnSolve.classList.remove('loading');
 
-          if (!response || !response.success) {
-            const rawErr = response ? response.error : 'Koneksi gagal atau tidak ada respons.';
+          if (chrome.runtime.lastError || !response || !response.success) {
+            const rawErr = chrome.runtime.lastError
+              ? `Koneksi ekstensi terputus (${chrome.runtime.lastError.message}). Coba muat ulang halaman.`
+              : (response ? response.error : 'Koneksi gagal atau tidak ada respons.');
             showErrorDiagnostic(rawErr, response && response.errorCode, response && response.errorAdvice);
             stopAutoLoop('Gagal memproses soal.');
             return;
@@ -617,8 +680,8 @@
       if (!errorAdvice) advice = 'Solusi: cek saldo token, atau aktifkan model cadangan di popup.';
     } else if (s.includes('auth') || s.includes('401') || s.includes('403')) {
       title = 'API Key Tidak Valid (HTTP 401/403)';
-      desc = 'Kredensial API Key ditolak oleh provider AI.';
-      if (!errorAdvice) advice = 'Solusi: periksa API Key di popup (tanpa spasi di awal/akhir).';
+      desc = rawErr || 'Kredensial API Key ditolak oleh provider AI.';
+      if (!errorAdvice) advice = 'Solusi: periksa API Key di popup (tanpa spasi di awal/akhir), lalu klik Simpan Konfigurasi.';
     } else if (s.includes('model_not_found') || s.includes('404')) {
       title = 'Model Tidak Ditemukan (HTTP 404)';
       desc = 'Model yang dipilih tidak tersedia pada provider ini.';
@@ -707,8 +770,34 @@
       return await extractMatchingData(qContainer);
     }
 
-    // 3. Pilihan ganda
+    // 3. Essay / uraian (TinyMCE, Atto, atau textarea biasa)
+    const isEssay = qContainer.classList.contains('essay') ||
+      !!qContainer.querySelector('.qtype_essay_editor, .tox-edit-area__iframe, .editor_atto_content, textarea[name$="_answer"]');
+    if (isEssay) {
+      return await extractEssayData(qContainer);
+    }
+
+    // 4. Pilihan ganda
     return await extractMultiChoiceData(qContainer);
+  }
+
+  async function extractEssayData(qContainer) {
+    const qTextEl = qContainer.querySelector(adapter.questionText || '.qtext');
+    const questionText = qTextEl ? qTextEl.innerText.trim() : '';
+    const images = await collectImages(qContainer);
+    const textarea = qContainer.querySelector('textarea[name$="_answer"], .qtype_essay_editor textarea');
+    const iframe = qContainer.querySelector('iframe.tox-edit-area__iframe');
+    const attoEditor = qContainer.querySelector('.editor_atto_content[contenteditable="true"]');
+
+    return {
+      type: 'essay',
+      container: qContainer,
+      questionText,
+      textarea,
+      iframe,
+      attoEditor,
+      images
+    };
   }
 
   async function extractMatchingData(qContainer) {
@@ -856,7 +945,11 @@
       const labelEl = el.querySelector(adapter.optionLabel) || el;
       const inputEl = el.querySelector(adapter.optionInput);
 
+      // Abaikan opsi dummy "Belum dijawab" (rdPilihanPass) di portal ujian.gunadarma.ac.id
+      if (inputEl && (inputEl.id === 'rdPilihanPass' || inputEl.value === 'rdPilihanPass')) return;
+
       let text = labelEl.innerText.trim();
+      if (text.toLowerCase() === 'belum dijawab') return;
       text = text.replace(/^[a-eA-E][.)\s-]+/, '').trim();
 
       options.push({
@@ -974,6 +1067,10 @@
           options: it.options
         }))
       };
+    }
+
+    if (questionData.type === 'essay') {
+      return base;
     }
 
     return {
@@ -1108,6 +1205,11 @@
 
     if (questionData.type === 'matching' || result.type === 'matching') {
       await applyMatchingAnswer(questionData, result);
+      return;
+    }
+
+    if (questionData.type === 'essay' || result.type === 'essay') {
+      await applyEssayAnswer(questionData, result);
       return;
     }
 
@@ -1277,6 +1379,106 @@
       }
     } else {
       updateStatus(`${selectedCount}/${questionData.items.length} pasangan dicocokkan (Highlight Mode)`, '#34d399');
+    }
+  }
+
+  function textToParagraphHtml(text) {
+    return String(text || '')
+      .split(/\n{2,}/)
+      .map(p => p.trim())
+      .filter(Boolean)
+      .map(p => `<p>${p.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\n/g, '<br>')}</p>`)
+      .join('');
+  }
+
+  async function applyEssayAnswer(questionData, result) {
+    const answerText = (result.answerText || '').trim();
+    if (!answerText) {
+      updateStatus('Jawaban esai kosong dari AI.', '#f87171');
+      stopAutoLoop('Gagal mendapatkan jawaban esai.');
+      return;
+    }
+
+    clearHighlights();
+    const html = textToParagraphHtml(answerText);
+    let filled = false;
+
+    // 1. Isi TinyMCE iframe jika tersedia
+    if (questionData.iframe) {
+      try {
+        const doc = questionData.iframe.contentDocument || questionData.iframe.contentWindow?.document;
+        if (doc && doc.body) {
+          doc.body.innerHTML = html;
+          ['input', 'keyup', 'change', 'blur'].forEach(ev => {
+            doc.body.dispatchEvent(new Event(ev, { bubbles: true }));
+          });
+          filled = true;
+        }
+      } catch { /* fallback ke textarea di bawah */ }
+    }
+
+    // 2. Isi Atto editor jika tersedia
+    if (questionData.attoEditor) {
+      questionData.attoEditor.innerHTML = html;
+      ['input', 'keyup', 'change', 'blur'].forEach(ev => {
+        questionData.attoEditor.dispatchEvent(new Event(ev, { bubbles: true }));
+      });
+      filled = true;
+    }
+
+    // 3. Sinkronkan ke textarea tersembunyi/biasa agar selalu terkirim saat submit Moodle
+    if (questionData.textarea) {
+      questionData.textarea.value = (questionData.iframe || questionData.attoEditor) ? html : answerText;
+      ['input', 'change', 'blur'].forEach(ev => {
+        questionData.textarea.dispatchEvent(new Event(ev, { bubbles: true }));
+      });
+      filled = true;
+    }
+
+    if (!filled) {
+      updateStatus('Kotak jawaban esai tidak ditemukan.', '#f87171');
+      stopAutoLoop('Editor esai tidak dapat diakses.');
+      return;
+    }
+
+    const editorBox = questionData.container.querySelector('.tox-tinymce, .editor_atto, .qtype_essay_response') || questionData.textarea;
+    if (editorBox) {
+      editorBox.classList.add('ltensolver-code-active');
+      editorBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    playChimeSound(660);
+
+    const checkBtn = document.querySelector(adapter.checkButton || 'input[name$="-submit"], button[name$="-submit"], input[id$="-submit"], button[id$="-submit"], input[value="Check"]');
+
+    if (currentSettings.solveMode === 'auto') {
+      if (checkBtn) {
+        startCountdown(
+          (t) => `Esai diisikan. Menjalankan Check dalam ${t}s...`,
+          () => {
+            updateStatus('Menjalankan Check...', '#34d399');
+            clickMoodleButton(checkBtn);
+          }
+        );
+      } else {
+        const nextBtn = findStrictNextButton();
+        const isFinishStep = !nextBtn || (
+          (nextBtn.value || '').toLowerCase().includes('finish') ||
+          (nextBtn.value || '').toLowerCase().includes('selesai')
+        );
+
+        if (isFinishStep) {
+          showFinishGuard('Jawaban esai telah diisikan ke kotak editor. Ekstensi menahan tombol "Finish attempt" agar Anda dapat meninjau atau menyunting jawaban sebelum mengumpulkan kuis.');
+          return;
+        }
+
+        startCountdown(
+          (t) => `Esai diisikan. Lanjut otomatis dalam ${t}s...`,
+          () => executeNextPageClick()
+        );
+      }
+    } else {
+      updateStatus('Jawaban esai diisikan (Highlight Mode).', '#34d399');
     }
   }
 
@@ -1477,6 +1679,11 @@
   }
 
   function findStrictNextButton() {
+    if (adapter && adapter.isAspNetExam) {
+      const lnkNext = document.getElementById('lnkNext');
+      return lnkNext || null;
+    }
+
     const exactId = document.getElementById('mod_quiz-next-nav');
     if (exactId && isRealNextButton(exactId)) {
       return exactId;
@@ -1523,7 +1730,7 @@
     }
 
     // Cocok dengan next
-    if (name === 'next' || id === 'mod_quiz-next-nav' || className.includes('mod_quiz-next-nav') || value.includes('next') || value.includes('selanjutnya')) {
+    if (name === 'next' || id === 'mod_quiz-next-nav' || id === 'lnknext' || className.includes('mod_quiz-next-nav') || value.includes('next') || value.includes('selanjutnya')) {
       return true;
     }
 
@@ -1585,6 +1792,15 @@
       confEl.textContent = 'Matching';
       confEl.className = 'ltensolver-confidence-badge';
       descEl.textContent = `Seluruh ${matchCount} pasangan dropdown berhasil dicocokkan otomatis oleh AI${modelLabel}.`;
+      return;
+    }
+
+    if (result.type === 'essay') {
+      choiceEl.textContent = 'Jawaban Esai Diisi';
+      confEl.textContent = 'Essay';
+      confEl.className = 'ltensolver-confidence-badge';
+      const preview = String(result.answerText || '').slice(0, 120);
+      descEl.textContent = `${preview}${preview.length >= 120 ? '...' : ''}${modelLabel}`;
       return;
     }
 

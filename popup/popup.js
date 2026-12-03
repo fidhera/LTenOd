@@ -56,6 +56,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const startStatus = document.getElementById('startStatus');
 
   const fallbackModelInput = document.getElementById('fallbackModelInput');
+  const fallbackModelSelect = document.getElementById('fallbackModelSelect');
   const btnAddFallback = document.getElementById('btnAddFallback');
   const fallbackList = document.getElementById('fallbackList');
   const fallbackCountBadge = document.getElementById('fallbackCountBadge');
@@ -158,7 +159,37 @@ document.addEventListener('DOMContentLoaded', () => {
     populateModelDropdown(filtered, currentSelected);
   });
 
+  modelSelect.addEventListener('change', () => {
+    if (modelSelect.value) {
+      chrome.storage.local.set({ activeModel: modelSelect.value });
+    }
+  });
+
   /* -------------------- Deteksi model -------------------- */
+
+  function ensureCustomOriginPermission(provider, baseUrl, onGranted, onError) {
+    if (provider !== 'custom' || !baseUrl) {
+      onGranted();
+      return;
+    }
+    let origin;
+    try {
+      origin = new URL(baseUrl).origin + '/*';
+    } catch {
+      onError('Base URL tidak valid. Perbaiki formatnya.');
+      return;
+    }
+    chrome.permissions.contains({ origins: [origin] }, (has) => {
+      if (has) {
+        onGranted();
+        return;
+      }
+      chrome.permissions.request({ origins: [origin] }, (granted) => {
+        if (granted) onGranted();
+        else onError('Izin domain ditolak. Berikan izin agar LTenOd bisa mengakses endpoint ini.');
+      });
+    });
+  }
 
   btnDetectModels.addEventListener('click', () => {
     const provider = providerSelect.value;
@@ -177,45 +208,60 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    testStatus.textContent = 'Mengambil semua model...';
+    testStatus.textContent = 'Memeriksa koneksi...';
     testStatus.className = 'status-indicator';
     btnDetectModels.disabled = true;
 
-    chrome.runtime.sendMessage({
-      action: 'testAndDetectModels',
-      config: { provider, apiKey, baseUrl }
-    }, (res) => {
-      btnDetectModels.disabled = false;
+    ensureCustomOriginPermission(
+      provider,
+      baseUrl,
+      () => {
+        testStatus.textContent = 'Mengambil semua model...';
+        chrome.runtime.sendMessage({
+          action: 'testAndDetectModels',
+          config: { provider, apiKey, baseUrl }
+        }, (res) => {
+          btnDetectModels.disabled = false;
 
-      if (chrome.runtime.lastError) {
-        testStatus.textContent = 'Muat ulang ekstensi dahulu';
-        testStatus.className = 'status-indicator error';
-        return;
-      }
+          if (chrome.runtime.lastError) {
+            testStatus.textContent = 'Muat ulang ekstensi dahulu';
+            testStatus.className = 'status-indicator error';
+            return;
+          }
 
-      if (res && res.success) {
-        allAvailableModels = res.models;
-        testStatus.textContent = `${allAvailableModels.length} model aktif`;
-        testStatus.className = 'status-indicator ok';
-        latencyDisplay.textContent = `${res.latency}ms (${getLatencyGrade(res.latency)})`;
-        headerConnection.textContent = 'Terhubung';
-        headerConnection.classList.add('connected');
+          if (res && res.success) {
+            allAvailableModels = res.models;
+            testStatus.textContent = `${allAvailableModels.length} model aktif`;
+            testStatus.className = 'status-indicator ok';
+            latencyDisplay.textContent = `${res.latency}ms (${getLatencyGrade(res.latency)})`;
+            headerConnection.textContent = 'Terhubung';
+            headerConnection.classList.add('connected');
 
-        modelSearchInput.value = '';
-        populateModelDropdown(allAvailableModels, res.activeModel);
+            modelSearchInput.value = '';
+            populateModelDropdown(allAvailableModels, res.activeModel);
 
-        chrome.storage.local.set({
-          availableModels: allAvailableModels,
-          activeModel: res.activeModel,
-          lastLatency: res.latency
+            chrome.storage.local.set({
+              provider,
+              baseUrl,
+              apiKey,
+              availableModels: allAvailableModels,
+              activeModel: res.activeModel,
+              lastLatency: res.latency
+            });
+          } else {
+            const err = res && res.error ? res.error : 'Koneksi gagal';
+            testStatus.textContent = err.length > 42 ? err.slice(0, 39) + '...' : err;
+            testStatus.className = 'status-indicator error';
+            testStatus.title = err;
+          }
         });
-      } else {
-        const err = res && res.error ? res.error : 'Koneksi gagal';
-        testStatus.textContent = err.length > 25 ? err.slice(0, 22) + '...' : err;
+      },
+      (permErr) => {
+        btnDetectModels.disabled = false;
+        testStatus.textContent = permErr;
         testStatus.className = 'status-indicator error';
-        testStatus.title = err;
       }
-    });
+    );
   });
 
   function populateModelDropdown(models, selectedModel) {
@@ -242,27 +288,70 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!models.includes(modelSelect.value)) {
       modelSelect.value = models[0];
     }
+
+    if (!modelSearchInput.value.trim()) {
+      populateFallbackDropdown(allAvailableModels);
+    }
+  }
+
+  function populateFallbackDropdown(models) {
+    if (!fallbackModelSelect) return;
+    const prev = fallbackModelSelect.value;
+    fallbackModelSelect.innerHTML = '';
+
+    if (!models || models.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = 'Tidak ada model yang cocok';
+      fallbackModelSelect.appendChild(opt);
+      return;
+    }
+
+    models.forEach(m => {
+      const opt = document.createElement('option');
+      opt.value = m;
+      opt.textContent = m;
+      if (m === prev) opt.selected = true;
+      fallbackModelSelect.appendChild(opt);
+    });
   }
 
   /* -------------------- Model cadangan (fallback) -------------------- */
 
+  fallbackModelInput.addEventListener('input', () => {
+    const query = fallbackModelInput.value.trim().toLowerCase();
+    if (!query || query.includes('|')) {
+      populateFallbackDropdown(allAvailableModels);
+      return;
+    }
+    const filtered = allAvailableModels.filter(m => m.toLowerCase().includes(query));
+    populateFallbackDropdown(filtered);
+  });
+
   btnAddFallback.addEventListener('click', () => {
     const raw = fallbackModelInput.value.trim();
-    if (!raw) return;
+    const selectedFromList = fallbackModelSelect ? fallbackModelSelect.value : '';
 
-    // Dukung format "provider|model" untuk fallback lintas provider
+    // Dukung format "provider|model" untuk fallback lintas provider, atau pilih dari dropdown live-search
     let provider = providerSelect.value;
-    let model = raw;
+    let model = '';
     if (raw.includes('|')) {
       const [p, m] = raw.split('|', 2);
       if (p && m) {
         provider = p.trim();
         model = m.trim();
       }
+    } else if (selectedFromList) {
+      model = selectedFromList;
+    } else if (raw) {
+      model = raw;
     }
+
+    if (!model) return;
 
     if (fallbackModels.some(f => f.model === model && f.provider === provider)) {
       fallbackModelInput.value = '';
+      populateFallbackDropdown(allAvailableModels);
       return;
     }
 
@@ -274,6 +363,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 
     fallbackModelInput.value = '';
+    populateFallbackDropdown(allAvailableModels);
     renderFallbackList();
   });
 
@@ -427,6 +517,7 @@ document.addEventListener('DOMContentLoaded', () => {
       btnSave.disabled = true;
       btnSave.textContent = 'Menyimpan...';
 
+      chrome.storage.local.remove('ltenod_widget_pos');
       chrome.storage.local.set({
         provider,
         baseUrl,
@@ -463,29 +554,15 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     };
 
-    // Provider kustom butuh izin host runtime untuk origin base URL
-    if (provider === 'custom' && baseUrl) {
-      let origin;
-      try {
-        origin = new URL(baseUrl).origin + '/*';
-      } catch {
+    ensureCustomOriginPermission(
+      provider,
+      baseUrl,
+      doSave,
+      (permErr) => {
         startStatus.className = 'start-status visible err';
-        startStatus.textContent = 'Base URL tidak valid. Perbaiki formatnya.';
-        return;
+        startStatus.textContent = permErr;
       }
-
-      chrome.permissions.request({ origins: [origin] }, (granted) => {
-        if (granted) {
-          doSave();
-        } else {
-          startStatus.className = 'start-status visible err';
-          startStatus.textContent = 'Izin domain ditolak. Panggilan API ke domain itu akan gagal sampai izin diberikan.';
-        }
-      });
-      return;
-    }
-
-    doSave();
+    );
   });
 
   // Jika popup ditutup tanpa klik simpan (misal klik di luar area popup)

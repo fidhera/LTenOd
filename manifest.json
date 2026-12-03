@@ -14,7 +14,8 @@
     "default_icon": "assets/icons/icon.png"
   },
   "permissions": [
-    "storage"
+    "storage",
+    "declarativeNetRequestWithHostAccess"
   ],
   "optional_host_permissions": [
     "https://*/*",
@@ -23,6 +24,7 @@
   "host_permissions": [
     "https://praktikum.gunadarma.ac.id/*",
     "https://v-class.gunadarma.ac.id/*",
+    "https://ujian.gunadarma.ac.id/*",
     "https://praktikum-iflab.gunadarma.ac.id/*",
     "http://praktikum-iflab.gunadarma.ac.id/*",
     "https://generativelanguage.googleapis.com/*",
@@ -30,7 +32,9 @@
     "https://api.deepseek.com/*",
     "https://api.groq.com/*",
     "https://api.openai.com/*",
-    "https://raw.githubusercontent.com/*"
+    "https://raw.githubusercontent.com/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
   ],
   "background": {
     "service_worker": "scripts/background.js"
@@ -40,6 +44,7 @@
       "matches": [
         "https://praktikum.gunadarma.ac.id/*",
         "https://v-class.gunadarma.ac.id/*",
+        "https://ujian.gunadarma.ac.id/*",
         "https://praktikum-iflab.gunadarma.ac.id/*",
         "http://praktikum-iflab.gunadarma.ac.id/*",
         "file:///*"

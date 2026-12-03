@@ -23,7 +23,7 @@
 
 <br/>
 
-**LTenOd** (berasal dari kata *nod* yang bermakna patuh atau mengangguk mengeksekusi instruksi) adalah ekstensi browser Chrome berbasis Manifest V3 yang dirancang untuk membantu mahasiswa menyelesaikan kuis pilihan ganda maupun tugas koding secara otomatis dan semi-otomatis pada portal praktikum dan ujian *e-learning* **Universitas Gunadarma** (**Praktikum iLab**, **V-Class**, dan **Praktikum IFLab**).
+**LTenOd** (berasal dari kata *nod* yang bermakna patuh atau mengangguk mengeksekusi instruksi) adalah ekstensi browser Chrome berbasis Manifest V3 yang dirancang untuk membantu mahasiswa menyelesaikan kuis pilihan ganda, mencocokkan jawaban (*matching*), esai, maupun tugas koding secara otomatis dan semi-otomatis pada portal praktikum dan ujian *e-learning* **Universitas Gunadarma** (**Praktikum iLab**, **V-Class**, **Ujian/UAS Gunadarma**, dan **Praktikum IFLab**).
 
 Sistem ini mengekstraksi teks soal, contoh test case, dan gambar langsung dari DOM Moodle, mengirimkannya ke model bahasa besar (LLM) melalui integrasi multi-provider, mengisi atau menandai jawaban, mengevaluasi hasil secara mandiri, lalu melakukan navigasi antar-halaman secara otonom hingga seluruh soal selesai dikerjakan.
 
@@ -94,8 +94,15 @@ Berikut rekaman demonstrasi pengujian LTenOd pada portal resmi Universitas Gunad
 7. **Optimasi Gambar Soal**
    - Gambar pada soal diambil melalui service worker (bebas kendala CORS) lalu diskalakan turun hingga sisi terpanjang 1024 piksel sebelum dikirim ke model, menghemat token dan latensi.
 
-8. **Antarmuka Baru**
-   - Popup dan widget didesain ulang: dasar gelap netral dengan aksen merah khas LTenOd (#E50914), permukaan solid, tipografi sistem, dan status yang jelas.
+8. **Antarmuka Kaca Gelap Netral & Kontrol Cepat**
+   - Popup dan floating widget memakai tema *clear dark-black glassmorphism* yang ringkas, dengan pengaturan lanjutan dan statistik terlipat agar cepat diakses saat ujian.
+   - Live search tersedia langsung untuk Model Utama maupun Model Cadangan (Fallback Chain), dan klik teks **LTenOd** di widget langsung membuka popup pengaturan.
+   - Posisi widget hasil geser (*drag*) bertahan antar-soal dan otomatis kembali ke pojok kanan bawah saat konfigurasi disimpan.
+
+9. **Dukungan 9Router Lokal, Esai V-Class, & Portal UAS**
+   - **9Router Lokal (`localhost`):** Mengatasi blokir header `Origin` via `declarativeNetRequestWithHostAccess` serta meminta izin domain saat deteksi model.
+   - **Soal Esai V-Class (`.que.essay`):** Mengisi editor TinyMCE/Atto secara otomatis dengan gaya tulisan mahasiswa yang alami (bebas emoji, em-dash, dan format markdown).
+   - **Portal UAS (`ujian.gunadarma.ac.id`):** Adapter khusus ASP.NET WebForms dengan filter opsi `rdPilihanPass`, navigasi `#lnkNext`, Finish Guard per bagian, serta `forceUnlock` seleksi teks/klik kanan.
 
 9. **Pengujian Otomatis**
    - Rangkaian pengujian Playwright berbasis halaman mock (`mock-pages/`) memverifikasi ekstraksi soal pilihan ganda, matching, dan CodeRunner, guard tombol Next, memori eliminasi, serta alur error tanpa API key.

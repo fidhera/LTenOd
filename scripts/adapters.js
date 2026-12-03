@@ -6,6 +6,7 @@
  * - Mode Kuis Interaktif dengan Percobaan Ulang (Try Again / Adaptive)
  */
 
+
 const SITE_ADAPTERS = [
   {
     id: 'gundar-praktikum',
@@ -18,7 +19,7 @@ const SITE_ADAPTERS = [
       url.includes('praktikum-correct.html') ||
       url.includes('praktikum-incorrect.html')
     )),
-    questionContainer: '.que.match, .que.coderunner, .que.multichoice, .que',
+    questionContainer: '.que.essay, .que.match, .que.coderunner, .que.multichoice, .que',
     questionText: '.qtext',
     questionImages: '.qtext img',
     codeEditor: 'textarea.coderunner-answer, textarea.edit_code, textarea[name$="_answer"]',
@@ -39,9 +40,10 @@ const SITE_ADAPTERS = [
     name: 'V-Class Gunadarma',
     match: (host, url) => host.includes('v-class.gunadarma.ac.id') || (url && (
       url.includes('vclass-ac-id.html') ||
-      url.includes('vclass-list-tr.html')
+      url.includes('vclass-list-tr.html') ||
+      url.includes('vclass-ngetik.html')
     )),
-    questionContainer: '.que.match, .que.coderunner, .que.multichoice, .que',
+    questionContainer: '.que.essay, .que.match, .que.coderunner, .que.multichoice, .que',
     questionText: '.qtext',
     questionImages: '.qtext img',
     codeEditor: 'textarea.coderunner-answer, textarea.edit_code, textarea[name$="_answer"]',
@@ -61,7 +63,7 @@ const SITE_ADAPTERS = [
     id: 'gundar-iflab',
     name: 'Praktikum IFLab Gunadarma',
     match: (host) => host.includes('praktikum-iflab.gunadarma.ac.id'),
-    questionContainer: '.que.coderunner, .que.multichoice, .que, .soal-item, .card-quiz',
+    questionContainer: '.que.essay, .que.coderunner, .que.multichoice, .que, .soal-item, .card-quiz',
     questionText: '.qtext, .pertanyaan, .soal-text',
     questionImages: '.qtext img, .pertanyaan img',
     codeEditor: 'textarea.coderunner-answer, textarea.edit_code, textarea[name$="_answer"]',
@@ -78,10 +80,29 @@ const SITE_ADAPTERS = [
     finishLink: '.endtestlink, a[href*="summary.php"], input[value*="Finish attempt"]'
   },
   {
+    id: 'gundar-ujian',
+    name: 'Ujian / UAS Gunadarma',
+    isAspNetExam: true,
+    match: (host, url) => host.includes('ujian.gunadarma.ac.id') || (url && (
+      url.includes('FULLKODE.HTML') ||
+      url.includes('TESTING%20KODE%20NOMER%2019.HTML') ||
+      url.includes('TESTING KODE NOMER 19.HTML')
+    )),
+    questionContainer: '.form-group.label-ers',
+    questionText: '.kolom-12 > span[id^="form-"], span[id^="form-"]',
+    questionImages: '.form-group.label-ers img',
+    optionsContainer: '.form-group.label-ers',
+    optionItems: '.form-check',
+    optionInput: 'input[type="radio"]',
+    optionLabel: '.form-check-label span, label',
+    nextButton: '#lnkNext',
+    finishLink: '#lnkKeluarUjianRoot, #lnkKeluarUjian'
+  },
+  {
     id: 'generic-moodle',
     name: 'Generic Moodle Exam',
     match: () => !!document.querySelector('.que .qtext, #responseform'),
-    questionContainer: '.que.match, .que.coderunner, .que.multichoice, .que',
+    questionContainer: '.que.essay, .que.match, .que.coderunner, .que.multichoice, .que',
     questionText: '.qtext',
     questionImages: '.qtext img',
     codeEditor: 'textarea.coderunner-answer, textarea.edit_code, textarea[name$="_answer"]',
